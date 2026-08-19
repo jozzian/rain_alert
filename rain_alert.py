@@ -109,18 +109,41 @@ _resolved_lon: float | None = None
 _resolved_name: str = "your location"
 
 
+def is_valid_swiss_postcode(value: str) -> bool:
+    """
+    True if `value` looks like a Swiss PLZ: exactly four digits, 1000-9999.
+
+    This is a format check, not a lookup against the real PLZ register, so a
+    well-formed but nonexistent code still reaches the geocoder -- which is
+    fine, because the geocoder is what rejects it.
+    """
+    value = value.strip()
+    return len(value) == 4 and value.isdigit() and 1000 <= int(value) <= 9999
+
+
 def resolve_location() -> tuple[float, float, str]:
     """
     Resolve coordinates from POSTAL_CODE or fall back to LATITUDE/LONGITUDE.
     Returns (lat, lon, place_name).
+
+    This bot is Switzerland-only by design: POSTAL_CODE must be a Swiss PLZ
+    and must geocode to a Swiss place, or resolution fails loudly.
     """
     global _resolved_lat, _resolved_lon, _resolved_name
 
     if _resolved_lat is not None:
         return _resolved_lat, _resolved_lon, _resolved_name
 
-    # Option 1: postal code lookup
+    # Option 1: postal code lookup (Swiss postcodes only)
     if POSTAL_CODE:
+        if not is_valid_swiss_postcode(POSTAL_CODE):
+            raise ValueError(
+                f"POSTAL_CODE={POSTAL_CODE!r} is not a Swiss postcode. "
+                "This bot only supports Switzerland: a Swiss PLZ is four "
+                "digits (1000-9999). If you are outside Switzerland, this "
+                "bot is not built for your location."
+            )
+
         log.info("Resolving coordinates for postal code: %s", POSTAL_CODE)
         try:
             url  = OPEN_METEO_GEOCODING_URL.format(postcode=POSTAL_CODE)
@@ -128,10 +151,18 @@ def resolve_location() -> tuple[float, float, str]:
             resp.raise_for_status()
             results = resp.json().get("results", [])
 
-            # Filter to Switzerland
+            # Switzerland only. Do NOT fall back to non-Swiss results: the
+            # geocoder matches place NAMES, not postal codes, so a code with
+            # no Swiss match happily returns a foreign town (10115 -> New
+            # York). Falling back would silently forecast the wrong place.
             ch_results = [r for r in results if r.get("country_code") == "CH"]
+
             if not ch_results:
-                ch_results = results  # fall back to all results
+                raise ValueError(
+                    f"Postal code {POSTAL_CODE} did not match any Swiss "
+                    "location. Check the code; this bot only supports "
+                    "Switzerland."
+                )
 
             if ch_results:
                 best        = ch_results[0]
@@ -150,9 +181,9 @@ def resolve_location() -> tuple[float, float, str]:
                     POSTAL_CODE, place_name, lat, lon,
                 )
                 return lat, lon, place_name
-            else:
-                log.warning("No geocoding results for postal code %s.", POSTAL_CODE)
         except requests.RequestException as exc:
+            # Transient network problem, not a bad postcode -- fall through
+            # to explicit coordinates if the operator configured them.
             log.error("Geocoding request failed: %s", exc)
 
     # Option 2: explicit coordinates
@@ -166,8 +197,9 @@ def resolve_location() -> tuple[float, float, str]:
         return lat, lon, _resolved_name
 
     raise ValueError(
-        "No location configured. Set POSTAL_CODE (Swiss postcode) "
-        "or LATITUDE + LONGITUDE in your .env file."
+        "No location configured. Set POSTAL_CODE (a Swiss postcode) "
+        "or LATITUDE + LONGITUDE in your .env file. This bot supports "
+        "Switzerland only."
     )
 
 

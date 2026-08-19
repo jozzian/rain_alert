@@ -1,26 +1,20 @@
 # 🌧 Rain Alert Bot
 
-A lightweight Telegram bot that monitors the weather forecast for your location and sends you a personalised alert when rain is expected — before it's too late to bring in the garden furniture.
+A lightweight Telegram bot that monitors the weather forecast for your location in **Switzerland** and sends you a personalised alert when rain is expected — before it's too late to bring in the garden furniture.
 
 Built with Python, powered by the [Open-Meteo](https://open-meteo.com/) API (which uses MeteoSwiss ICON-CH data for Switzerland), and deployed as a systemd service on a Linux container.
 
 **Rain is the default — and currently the only — alert type.** Everything the bot ships with is tuned for precipitation: two rain thresholds, rain message templates, and a "did you cover the furniture?" workflow. Other conditions (heat, frost) are not implemented yet.
 
-> ### ⚠️ Read this before you configure a location
+> ### 🇨🇭 Switzerland only
 >
-> **Forecasts work anywhere in the world. The postcode shortcut does not — it is Switzerland-only, and outside Switzerland it fails *silently*.**
+> This bot is built for Switzerland and nothing else. That is a deliberate scope choice, not a limitation waiting to be fixed:
 >
-> The bot resolves postcodes through Open-Meteo's geocoding search, which matches place *names* rather than true postal codes, and the lookup filters results to Switzerland. In practice that means:
+> - `POSTAL_CODE` accepts a **Swiss PLZ** (four digits, 1000–9999). Anything else is rejected at startup with a clear error.
+> - A postcode that doesn't resolve to a Swiss place is rejected too, rather than falling back to a foreign match.
+> - Forecasts use MeteoSwiss **ICON-CH**, the high-resolution model covering Switzerland.
 >
-> | You enter | What the bot actually uses |
-> |---|---|
-> | `8001` from Zürich 🇨🇭 | Zürich — correct |
-> | `8001` from Cape Town 🇿🇦 | **Zürich** — the Swiss filter wins |
-> | `10115` from Berlin 🇩🇪 | **New York, USA** — no Swiss match, so it takes the first global hit |
->
-> No error is raised in any of these cases. The bot starts up and cheerfully reports the wrong town.
->
-> **If you are outside Switzerland, do not set `POSTAL_CODE`. Set `LATITUDE` and `LONGITUDE` instead** (see [Setting your location](#setting-your-location)). Coordinates are used exactly as given and work worldwide.
+> If you're outside Switzerland, this bot isn't for you — you'd want to swap the geocoding and the forecast model for something local. You're very welcome to fork it.
 
 > **Note:** This project was built with the assistance of [Claude](https://claude.ai) by Anthropic. It started as a personal automation project and grew into something worth sharing.
 
@@ -28,8 +22,8 @@ Built with Python, powered by the [Open-Meteo](https://open-meteo.com/) API (whi
 
 ## Features
 
-- **Swiss postal code support** — inside Switzerland, enter your postcode and coordinates are resolved automatically. Elsewhere, set coordinates directly — see the warning above
-- **Works worldwide by coordinates** — forecast accuracy is highest in and around Switzerland (MeteoSwiss ICON-CH), and falls back to the global ICON model everywhere else
+- **Swiss postal code support** — enter your PLZ and coordinates are resolved automatically, no manual lookup needed
+- **Fails loudly, not silently** — a non-Swiss or unresolvable postcode stops the bot at startup with a clear message, rather than quietly forecasting the wrong place
 - **Two-tier alerting** — a 12-hour advance warning and an imminent 2-hour warning with separate thresholds and cooldowns
 - **Fully customisable messages** — edit the template files in `templates/` to write your own alert text with any tone you like
 - **Duplicate prevention** — alerts respect configurable cooldown windows; a minimum gap between the two alert types prevents message flooding
@@ -68,33 +62,33 @@ Location is resolved **once at startup** — from `POSTAL_CODE` via the Open-Met
 
 ## Setting your location
 
-The bot needs one of two things. **Which one you should use depends on where you are.**
-
-### 🇨🇭 In Switzerland — postcode is fine
+### Swiss postcode (recommended)
 
 ```dotenv
 POSTAL_CODE=8001
 ```
 
-The bot geocodes it at startup, filters the results to Switzerland, and logs the town it resolved to. Check that line on first run:
+The bot geocodes it at startup, keeps only Swiss results, and logs the town it settled on. **Check that line on first run** — it is the fastest way to confirm the bot is watching the right place:
 
 ```
 Resolved postal code 8001 to Zurich, Zurich (lat=47.3667, lon=8.5500)
 ```
 
-### 🌍 Everywhere else — use coordinates
+If the postcode isn't a valid Swiss PLZ, or doesn't match a Swiss place, the bot stops immediately and tells you why. It will not guess.
+
+### Explicit coordinates (optional)
+
+For a spot the postcode centroid doesn't represent well — a valley, a hillside, somewhere between two towns:
 
 ```dotenv
-# POSTAL_CODE=          # leave this unset or commented out
-LATITUDE=52.5200
-LONGITUDE=13.4050
+# POSTAL_CODE=          # leave unset when using coordinates
+LATITUDE=47.3769
+LONGITUDE=8.5417
 ```
 
-Coordinates are used verbatim, so this works anywhere in the world. Get yours by right-clicking your location in [Google Maps](https://maps.google.com), or from [latlong.net](https://www.latlong.net/).
+Coordinates are used exactly as given. They're intended for fine-tuning a Swiss location, not for running the bot elsewhere: the forecast model is MeteoSwiss ICON-CH, so accuracy degrades as you move away from Switzerland.
 
-**Why not postcode?** Open-Meteo's geocoding endpoint searches place *names*, not postal codes, and this bot filters its results to Switzerland. Outside Switzerland that combination silently returns the wrong place rather than an error — `10115` (Berlin) resolves to New York, and `8001` resolves to Zürich no matter which country you meant. Coordinates avoid the problem entirely.
-
-**Whichever you use, check the startup log line.** It always names the place the bot actually settled on, and it is the fastest way to catch a wrong location before you rely on the alerts.
+Get coordinates by right-clicking your spot in [Google Maps](https://maps.google.com).
 
 > **Planned:** changing location from Telegram without restarting the bot. Not implemented yet.
 
@@ -169,7 +163,7 @@ All alert text lives in the `templates/` directory. Edit these files freely — 
 
 ## Weather data
 
-The bot uses [Open-Meteo](https://open-meteo.com/) with the `icon_seamless` model, which blends the MeteoSwiss ICON-CH high-resolution regional forecast with the global ICON model. This provides excellent accuracy for Switzerland and surrounding areas, and usable global coverage everywhere else via the global ICON model — forecasts are returned for any coordinates on Earth, just at lower resolution outside the ICON-CH domain.
+The bot uses [Open-Meteo](https://open-meteo.com/) with the `icon_seamless` model, which blends the MeteoSwiss ICON-CH high-resolution regional forecast with the global ICON model. ICON-CH is the high-resolution model that makes this bot worth running in Switzerland; the global model is what the blend falls back to beyond its domain, which is one reason the bot restricts itself to Swiss locations.
 
 **No API key is required.**
 
@@ -210,7 +204,7 @@ nano .env
 Set at minimum:
 - `TELEGRAM_BOT_TOKEN`
 - `TELEGRAM_CHAT_ID`
-- `POSTAL_CODE` **if you are in Switzerland**, otherwise `LATITUDE` + `LONGITUDE` — see [Setting your location](#setting-your-location)
+- `POSTAL_CODE` — your Swiss PLZ (or `LATITUDE` + `LONGITUDE`); see [Setting your location](#setting-your-location)
 
 ### 5. Customise your messages (optional)
 

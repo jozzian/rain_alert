@@ -146,34 +146,23 @@ edits for these — noting here for the eventual `DISCOVERY.md`)
 
 ## Next action (start here)
 
-**Waiting on the human to push.** Everything is staged for it; see
-`SECURITY-AUDIT.md` for the M1 result.
+**Repo:** the old `weather_warning_swiss_meteo` was deleted by the human
+(purging the exposed personal email at source). The new repo is
+`jozzian/rain_alert`; `origin` points at it. The human creates it on GitHub
+and pushes -- there is still no push credential in the container.
 
-Local state: `main` = one commit (`Initial commit: rain-alert bot ...`),
-remote `origin` configured, scaffold history preserved on
-`archive/nextjs-scaffold` (upstream deliberately unset so a stray `git push`
-from it cannot hit `main`).
+**Scope decision (2026-08-19, human): Switzerland only, deliberately.**
+Other countries are explicitly not an ambition. Enforced in code, not just
+documented -- see `resolve_location()` and `tests/test_location.py`.
 
-Push is **not possible from inside the container**: `/etc/devbox/credentials.json`
-is `{"credentials":[]}` and `api.github.com/user` returns 401. Either the
-human adds a `github.com` credential on the host and restarts, or the human
-runs the push from the host. `gh` is not installed here.
+**First tests now exist** (`tests/`, 16 passing via `./.venv/bin/pytest`).
+This is the test scaffolding M3-M5 assumed; extend it rather than starting
+fresh.
 
-The push replaces the remote's `main` with unrelated history, so it needs
-`--force`. Recommended order: push `archive/nextjs-scaffold` FIRST (so the
-scaffold survives on the remote), then force-push `main`. Open PR #2 should
-be closed — it targets a `main` that will no longer exist.
-
-**After the push, remaining M1 items:**
-- Enable GitHub push protection / secret scanning in repo settings (flagged,
-  deliberately not enabled automatically).
-- Decide on the two privacy notes in `SECURITY-AUDIT.md` (personal email in
-  scaffold commits -- see SECURITY-AUDIT.md "Residual exposure"). The
-  `.env.example` location values were removed on 2026-08-19 by rewriting
-  this repo's two commits.
-
-Then **Milestone 2** (repo structure / OKF docs), which also resolves Open
-Question 2 (repo split).
+Next: **Milestone 2** (repo structure / OKF docs, resolve Open Question 2).
+Note M2's deliverable to replace the "create-next-app boilerplate README"
+is already moot -- the README is the bot's own and has been substantially
+revised.
 
 ## File state right now (`/workspaces/app`, git repo on branch `main`)
 
@@ -194,7 +183,8 @@ SECURITY-AUDIT.md      (NEW: M1 deliverable, scan report)
 .gitignore             (NEW)
 .secrets.baseline      (NEW: clean)
 requirements-dev.txt   (NEW: pytest, detect-secrets)
-scripts/               (NEW: pre-commit, install-hooks.sh)
+scripts/               (pre-commit, install-hooks.sh)
+tests/                 (NEW: test_location.py, 16 tests)
 .venv/                 (NEW: requests, python-dotenv, pytest — not to be
                         committed; needs a .gitignore entry once this
                         becomes a git repo, alongside the .env* rules

@@ -214,9 +214,18 @@ Two schema assumptions in Milestone 3 need resolving against reality:
   `ensemble-api.open-meteo.com`, which is **not** on the firewall
   allowlist (verified blocked) and would mean a different model set and a
   much heavier response.
-- **Postcode validation is weaker than M3 assumes.** Today it is "geocode
-  the string, keep results where `country_code == 'CH'`" — there is no
-  validation against a real Swiss PLZ dataset before the API call.
+- **Postcode validation — partially addressed 2026-08-19.** It was
+  "geocode the string, keep Swiss results, **and fall back to foreign ones
+  if there are none**". That fallback was a silent-wrong-location bug: the
+  geocoder matches place *names*, not postal codes, so `10115` resolved to
+  New York and `8001` resolved to Zurich regardless of intent, with no
+  error. Human decision (2026-08-19): **Switzerland-only is the deliberate
+  product scope.** The fallback is removed, a PLZ format check (4 digits,
+  1000-9999) runs before the request, and both failure modes now raise.
+  Covered by `tests/test_location.py`.
+  Still open for M3: validation against the real PLZ register. The format
+  check accepts well-formed codes that do not exist; the geocoder rejects
+  those, so this is low priority.
 
 ## Recipients
 
