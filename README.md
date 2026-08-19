@@ -4,13 +4,32 @@ A lightweight Telegram bot that monitors the weather forecast for your location 
 
 Built with Python, powered by the [Open-Meteo](https://open-meteo.com/) API (which uses MeteoSwiss ICON-CH data for Switzerland), and deployed as a systemd service on a Linux container.
 
+**Rain is the default — and currently the only — alert type.** Everything the bot ships with is tuned for precipitation: two rain thresholds, rain message templates, and a "did you cover the furniture?" workflow. Other conditions (heat, frost) are not implemented yet.
+
+> ### ⚠️ Read this before you configure a location
+>
+> **Forecasts work anywhere in the world. The postcode shortcut does not — it is Switzerland-only, and outside Switzerland it fails *silently*.**
+>
+> The bot resolves postcodes through Open-Meteo's geocoding search, which matches place *names* rather than true postal codes, and the lookup filters results to Switzerland. In practice that means:
+>
+> | You enter | What the bot actually uses |
+> |---|---|
+> | `8001` from Zürich 🇨🇭 | Zürich — correct |
+> | `8001` from Cape Town 🇿🇦 | **Zürich** — the Swiss filter wins |
+> | `10115` from Berlin 🇩🇪 | **New York, USA** — no Swiss match, so it takes the first global hit |
+>
+> No error is raised in any of these cases. The bot starts up and cheerfully reports the wrong town.
+>
+> **If you are outside Switzerland, do not set `POSTAL_CODE`. Set `LATITUDE` and `LONGITUDE` instead** (see [Setting your location](#setting-your-location)). Coordinates are used exactly as given and work worldwide.
+
 > **Note:** This project was built with the assistance of [Claude](https://claude.ai) by Anthropic. It started as a personal automation project and grew into something worth sharing.
 
 ---
 
 ## Features
 
-- **Swiss postal code support** — enter your postcode and coordinates are resolved automatically, no manual lookup needed
+- **Swiss postal code support** — inside Switzerland, enter your postcode and coordinates are resolved automatically. Elsewhere, set coordinates directly — see the warning above
+- **Works worldwide by coordinates** — forecast accuracy is highest in and around Switzerland (MeteoSwiss ICON-CH), and falls back to the global ICON model everywhere else
 - **Two-tier alerting** — a 12-hour advance warning and an imminent 2-hour warning with separate thresholds and cooldowns
 - **Fully customisable messages** — edit the template files in `templates/` to write your own alert text with any tone you like
 - **Duplicate prevention** — alerts respect configurable cooldown windows; a minimum gap between the two alert types prevents message flooding
@@ -43,7 +62,41 @@ The script runs as a long-lived process with two concurrent threads:
 1. **Scheduler** — fetches the hourly forecast every 30 minutes and fires alerts if thresholds are met
 2. **Command listener** — long-polls the Telegram Bot API for incoming commands and responds in real time
 
-Location is resolved once at startup using the Open-Meteo geocoding API (Swiss postcodes are fully supported). State (last alert timestamps, pause status, covered status) is persisted in a small JSON file so it survives restarts.
+Location is resolved **once at startup** — from `POSTAL_CODE` via the Open-Meteo geocoding API, or directly from `LATITUDE`/`LONGITUDE`. It is then cached for the life of the process, so **changing your location requires editing `.env` and restarting the bot**. State (last alert timestamps, pause status, covered status) is persisted in a small JSON file so it survives restarts.
+
+---
+
+## Setting your location
+
+The bot needs one of two things. **Which one you should use depends on where you are.**
+
+### 🇨🇭 In Switzerland — postcode is fine
+
+```dotenv
+POSTAL_CODE=8001
+```
+
+The bot geocodes it at startup, filters the results to Switzerland, and logs the town it resolved to. Check that line on first run:
+
+```
+Resolved postal code 8001 to Zurich, Zurich (lat=47.3667, lon=8.5500)
+```
+
+### 🌍 Everywhere else — use coordinates
+
+```dotenv
+# POSTAL_CODE=          # leave this unset or commented out
+LATITUDE=52.5200
+LONGITUDE=13.4050
+```
+
+Coordinates are used verbatim, so this works anywhere in the world. Get yours by right-clicking your location in [Google Maps](https://maps.google.com), or from [latlong.net](https://www.latlong.net/).
+
+**Why not postcode?** Open-Meteo's geocoding endpoint searches place *names*, not postal codes, and this bot filters its results to Switzerland. Outside Switzerland that combination silently returns the wrong place rather than an error — `10115` (Berlin) resolves to New York, and `8001` resolves to Zürich no matter which country you meant. Coordinates avoid the problem entirely.
+
+**Whichever you use, check the startup log line.** It always names the place the bot actually settled on, and it is the fastest way to catch a wrong location before you rely on the alerts.
+
+> **Planned:** changing location from Telegram without restarting the bot. Not implemented yet.
 
 ---
 
@@ -116,7 +169,7 @@ All alert text lives in the `templates/` directory. Edit these files freely — 
 
 ## Weather data
 
-The bot uses [Open-Meteo](https://open-meteo.com/) with the `icon_seamless` model, which blends the MeteoSwiss ICON-CH high-resolution regional forecast with the global ICON model. This provides excellent accuracy for Switzerland and surrounding areas.
+The bot uses [Open-Meteo](https://open-meteo.com/) with the `icon_seamless` model, which blends the MeteoSwiss ICON-CH high-resolution regional forecast with the global ICON model. This provides excellent accuracy for Switzerland and surrounding areas, and usable global coverage everywhere else via the global ICON model — forecasts are returned for any coordinates on Earth, just at lower resolution outside the ICON-CH domain.
 
 **No API key is required.**
 
@@ -135,8 +188,8 @@ The bot uses [Open-Meteo](https://open-meteo.com/) with the `icon_seamless` mode
 ### 2. Clone the repository
 
 ```bash
-git clone https://github.com/yourusername/rain-alert-bot.git
-cd rain-alert-bot
+git clone https://github.com/jozzian/rain_alert.git
+cd rain_alert
 ```
 
 ### 3. Create a virtual environment and install dependencies
@@ -157,7 +210,7 @@ nano .env
 Set at minimum:
 - `TELEGRAM_BOT_TOKEN`
 - `TELEGRAM_CHAT_ID`
-- `POSTAL_CODE` (Swiss postcode) or `LATITUDE` + `LONGITUDE`
+- `POSTAL_CODE` **if you are in Switzerland**, otherwise `LATITUDE` + `LONGITUDE` — see [Setting your location](#setting-your-location)
 
 ### 5. Customise your messages (optional)
 
@@ -221,7 +274,7 @@ journalctl -u rain_alert -f
 ## Project structure
 
 ```
-rain-alert-bot/
+rain_alert/
 ├── rain_alert.py          # Main script
 ├── requirements.txt       # Python dependencies
 ├── .env.example           # Configuration template
