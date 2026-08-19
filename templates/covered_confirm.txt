@@ -1,0 +1,7 @@
+✅ <b>Got it — $covered_item is covered!</b>
+
+🛋️ <b>$sender</b> confirmed that $covered_item is taken care of.
+
+All rain warnings are paused until <b>$until_time</b> and will resume automatically after that.
+
+Thanks! ❤️

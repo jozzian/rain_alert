@@ -1,0 +1,74 @@
+#!/usr/bin/env bash
+# Secret-scan hook for rain-alert. Blocks a commit that would introduce a
+# credential. Install with: scripts/install-hooks.sh
+#
+# Rationale (Initiative rule 12): the repo is public, so a secret reaching
+# a commit is already a rotation event even if it never gets pushed.
+set -uo pipefail
+
+repo_root="$(git rev-parse --show-toplevel)"
+cd "$repo_root" || exit 1
+
+fail=0
+
+# --- 1. Never allow a real .env through -----------------------------------
+staged="$(git diff --cached --name-only --diff-filter=ACM)"
+while IFS= read -r f; do
+  [ -z "$f" ] && continue
+  case "$f" in
+    .env|.env.*)
+      if [ "$f" != ".env.example" ]; then
+        echo "pre-commit: refusing to commit environment file: $f" >&2
+        fail=1
+      fi
+      ;;
+  esac
+done <<< "$staged"
+
+# --- 2. detect-secrets over the staged content ----------------------------
+# NOTE: use `detect-secrets-hook`, NOT `detect-secrets scan --baseline`.
+# The latter *rewrites* the baseline and always exits 0, so a hook built on
+# it silently passes everything. Verified the hard way.
+DS=""
+if [ -x "$repo_root/.venv/bin/detect-secrets-hook" ]; then
+  DS="$repo_root/.venv/bin/detect-secrets-hook"
+elif command -v detect-secrets-hook >/dev/null 2>&1; then
+  DS="detect-secrets-hook"
+fi
+
+if [ -n "$DS" ]; then
+  if [ -n "$staged" ]; then
+    if ! echo "$staged" | xargs -r "$DS" --baseline .secrets.baseline; then
+      echo "pre-commit: detect-secrets flagged a potential secret in staged files." >&2
+      echo "            Review, then either remove it or update .secrets.baseline." >&2
+      fail=1
+    fi
+  fi
+else
+  echo "pre-commit: WARNING - detect-secrets not found; ran filename checks only." >&2
+  echo "            Install with: .venv/bin/pip install -r requirements-dev.txt" >&2
+fi
+
+# --- 3. Cheap high-signal pattern sweep on staged diff ---------------------
+# Catches the one credential this project actually has: a Telegram bot token.
+#
+# .env.example is excluded by path: it ships a deliberate placeholder token
+# whose shape is identical to a real one. Section 1 above already guarantees
+# .env.example is the ONLY env file that can reach a commit, so excluding it
+# here costs no coverage. Placeholder runs (xxxx / EXAMPLE) are also ignored,
+# so documentation can show a token's shape without tripping the hook -- a
+# hook that cries wolf on its own example file is a hook people disable.
+if git diff --cached -U0 -- . ':(exclude).env.example' \
+     | grep -E '^\+' \
+     | grep -vEi 'x{4,}|EXAMPLE|<TOKEN>|YOUR_TOKEN' \
+     | grep -qE '[0-9]{8,10}:[A-Za-z0-9_-]{30,}'; then
+  echo "pre-commit: a string matching a Telegram bot token is being committed." >&2
+  fail=1
+fi
+
+if [ "$fail" -ne 0 ]; then
+  echo "" >&2
+  echo "Commit aborted. Override only if you are certain: git commit --no-verify" >&2
+  exit 1
+fi
+exit 0

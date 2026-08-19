@@ -1,0 +1,16 @@
+🌧 <b>$greeting, rain is on the way!</b>
+
+Looks like it's going to rain in the next 12 hours.
+Don't forget your umbrella! ☂️
+
+And if you haven't already — <b>make sure to cover $covered_item!</b> 🛋️
+
+⏰ <b>First rain:</b> around $first_time ($first_prob% chance, ~$first_mm mm)
+$peak_line
+$total_line
+
+Send /covered once it's sorted! 🛋️
+
+Stay dry and take care! 🥰
+
+$sign_off

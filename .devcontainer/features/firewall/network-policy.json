@@ -1,0 +1,8 @@
+{
+  "allow_host_gateway": false,
+  "deny": [
+    "169.254.169.254",
+    "metadata.google.internal",
+    "metadata.azure.internal"
+  ]
+}

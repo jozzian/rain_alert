@@ -1,0 +1,11 @@
+⚡ <b>Heads up $greeting — rain is about to start!</b>
+
+High chance of rain in the next 2 hours (from around $first_time, $first_prob%).
+It could start any moment!
+
+🛋️ <b>If $covered_item isn't covered yet — please do it now!</b>
+
+Send /covered once it's sorted! ✅
+$total_line
+
+$sign_off

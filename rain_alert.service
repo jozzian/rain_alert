@@ -1,0 +1,22 @@
+[Unit]
+Description=Rain Alert Bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/rain_alert
+EnvironmentFile=/opt/rain_alert/.env
+ExecStart=/opt/rain_alert/venv/bin/python /opt/rain_alert/rain_alert.py
+Restart=on-failure
+RestartSec=10
+User=rain_alert
+Group=rain_alert
+StateDirectory=rain_alert
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/rain_alert
+
+[Install]
+WantedBy=multi-user.target

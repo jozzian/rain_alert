@@ -1,0 +1,13 @@
+# 99-custom.txt -- your own additions to the firewall allowlist.
+# One domain per line. '#' starts a comment; blank lines are ignored.
+# `devbox firewall list` combines this with every other *.txt file in
+# firewall.d/ (sorted by filename) and dedupes -- a domain already
+# covered by a preset doesn't need to be repeated here.
+#
+# Add domains with `devbox firewall add <domain>`, or edit this file
+# directly and run `devbox firewall list` to confirm, then restart the
+# container (or `devbox firewall add <domain>` again, which reloads a
+# running container's firewall for you).
+api.open-meteo.com
+geocoding-api.open-meteo.com
+api.telegram.org
